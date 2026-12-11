@@ -1,0 +1,572 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Simulador RECON-ISAC</title>
+<meta name="claude:search" content="Simulador interactivo del factor de arreglo y del patrón de radiación total de un arreglo de dos parches microstrip de doble polarización a 2.45 GHz. Permite elegir cuatro estados de fase (suma, dirigido, diferencia/monopulso), polarización V/H, errores de fase, desequilibrio de amplitud y permitividad del FR-4, y muestra gráficos polar y cartesiano con telemetría de haz, nulo, SIR, HPBW y frecuencia de resonancia. Parecido a un panel de laboratorio de RF o a la pantalla de un analizador de antenas.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: banco de pruebas de RF — tira de telemetría arriba, panel de control a la izquierda, instrumentos (polar + corte en dB) a la derecha, figuras de tolerancia abajo. */
+:root{
+  --bg:#edf0f3; --panel:#ffffff; --panel2:#f6f8fa; --ink:#17212c; --muted:#5a6776; --line:#d3dae2; --grid:#e2e7ed;
+  --accent:#0a6a86; --accent-ink:#ffffff;
+  --txa:#1d8649; --txb:#c0362c; --good:#1d8649; --warn:#b26a00; --bad:#c0362c;
+  --s1:#2b60c6; --s2:#11907a; --s3:#bf7700; --s4:#ad2f7d;
+  --f-disp:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e141a; --panel:#151d26; --panel2:#111820; --ink:#e3eaf1; --muted:#93a1b0; --line:#28333f; --grid:#212b36;
+  --accent:#4db6d4; --accent-ink:#06222b;
+  --txa:#4fc282; --txb:#f06b60; --good:#4fc282; --warn:#e6a53a; --bad:#f06b60;
+  --s1:#6f9ff2; --s2:#3fc6a9; --s3:#e8a632; --s4:#e46db5; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0e141a; --panel:#151d26; --panel2:#111820; --ink:#e3eaf1; --muted:#93a1b0; --line:#28333f; --grid:#212b36;
+  --accent:#4db6d4; --accent-ink:#06222b;
+  --txa:#4fc282; --txb:#f06b60; --good:#4fc282; --warn:#e6a53a; --bad:#f06b60;
+  --s1:#6f9ff2; --s2:#3fc6a9; --s3:#e8a632; --s4:#e46db5; color-scheme:dark;}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 32px}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--f-disp);margin:0;text-wrap:balance}
+header.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:8px 24px;border-bottom:1px solid var(--line);padding-bottom:12px}
+header.top h1{font-size:26px;font-weight:700;letter-spacing:.01em}
+header.top h1 span{color:var(--accent)}
+.spec{font-family:var(--f-mono);font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 14px}
+.spec b{color:var(--ink);font-weight:500}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+/* Telemetría */
+.tele{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.tile{background:var(--panel);padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.tile .val{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:22px;font-weight:500;white-space:nowrap}
+.tile .sub{font-size:12px;color:var(--muted);min-height:1.45em}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid currentColor;width:max-content;max-width:100%}
+.chip.good{color:var(--good)} .chip.warn{color:var(--warn)} .chip.bad{color:var(--bad)} .chip.neutral{color:var(--muted)}
+.chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+
+main.grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;min-width:0}
+.card h2{font-size:15px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card h2 small{font-family:var(--f-body);font-weight:400;font-size:12px;color:var(--muted)}
+
+/* Controles */
+.controls{display:flex;flex-direction:column;gap:0;padding:0}
+.ctl{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.ctl:last-child{border-bottom:0}
+.states{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stbtn{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:7px 9px;display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;background:var(--panel2)}
+.stbtn .sw{width:10px;height:10px;border-radius:2px;grid-row:span 2}
+.stbtn b{font-family:var(--f-mono);font-size:13px;font-weight:600}
+.stbtn small{font-size:11.5px;color:var(--muted);line-height:1.25}
+.stbtn[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--panel)}
+.stbtn:focus-visible,.seg button:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.desc{font-size:12.5px;color:var(--muted);margin:0}
+.desc b{color:var(--ink);font-weight:600}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel2)}
+.seg button{all:unset;box-sizing:border-box;cursor:pointer;flex:1;text-align:center;padding:6px 8px;font-size:13px;font-weight:500;color:var(--muted)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13px;cursor:pointer}
+.check input{margin:2px 0 0;accent-color:var(--accent)}
+.check small{display:block;color:var(--muted);font-size:11.5px}
+.slider{display:flex;flex-direction:column;gap:4px}
+.slider .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.slider label{font-size:13px;font-weight:500}
+.slider output{font-family:var(--f-mono);font-size:13px;font-weight:600;color:var(--accent)}
+.slider .hint{font-family:var(--f-mono);font-size:11.5px;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;font-size:12.5px;font-weight:500;color:var(--accent);border:1px solid var(--line);border-radius:6px;padding:6px 10px;text-align:center}
+.btn:hover{border-color:var(--accent)}
+.polnote{font-family:var(--f-mono);font-size:11.5px;color:var(--muted)}
+
+/* Gráficos */
+.plots{display:flex;flex-direction:column;gap:16px;min-width:0}
+canvas{display:block;width:100%}
+#polar{aspect-ratio:2/1.12;max-width:100%}
+#cart{height:250px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--muted);margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:18px;height:0;border-top:2.5px solid}
+.legend i.d{border-top-style:dashed;border-top-width:2px}
+.legend i.o{border-top-style:dotted;border-top-width:2px}
+
+.lower{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.mini{height:210px}
+.eq{font-family:var(--f-mono);font-size:13px;line-height:1.7;overflow-x:auto}
+.eq .big{font-size:13px;color:var(--ink);padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;display:block}
+.eq dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0 0;font-size:12.5px}
+.eq dt{color:var(--muted)} .eq dd{margin:0}
+footer{font-size:12px;color:var(--muted);max-width:110ch}
+footer p{margin:0 0 4px}
+
+@media (max-width:1100px){.tele{grid-template-columns:repeat(3,minmax(0,1fr))} .lower{grid-template-columns:1fr 1fr} .lower .eqcard{grid-column:1/-1}}
+@media (max-width:860px){main.grid{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:560px){.tele{grid-template-columns:repeat(2,minmax(0,1fr))} .lower{grid-template-columns:minmax(0,1fr)} .tile .val{font-size:19px} header.top h1{font-size:22px} #cart{height:220px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <div>
+    <div class="lbl">IEEE AP-S Student Design Contest 2027 · UNAL</div>
+    <h1>RECON-ISAC <span>·</span> Simulador de patrón</h1>
+  </div>
+  <div class="spec">
+    <span>f<sub>0</sub> = <b>2.45 GHz</b></span><span>λ<sub>0</sub> = <b>122.4 mm</b></span>
+    <span>d = λ<sub>0</sub>/2 = <b>61.2 mm</b></span><span>kd = <b>π</b></span>
+    <span>Parche W = L = <b>29.05 mm</b></span><span>FR-4 h = <b>1.6 mm</b></span>
+  </div>
+</header>
+
+<section class="tele" aria-label="Telemetría">
+  <div class="tile"><span class="lbl">Estado activo</span><span class="val" id="tState">E4 · 180°</span><span class="sub" id="tStateSub"></span></div>
+  <div class="tile"><span class="lbl">Haz máximo</span><span class="val" id="tBeam">—</span><span class="sub" id="tBeamSub"></span></div>
+  <div class="tile"><span class="lbl">Profundidad del nulo</span><span class="val" id="tNull">—</span><span class="sub" id="tNullSub"></span></div>
+  <div class="tile"><span class="lbl">ΔSIR (−30° vs +30°)</span><span class="val" id="tSir">—</span><span class="sub" id="tSirSub"></span></div>
+  <div class="tile"><span class="lbl">HPBW (−3 dB)</span><span class="val" id="tHp">—</span><span class="sub" id="tHpSub"></span></div>
+  <div class="tile"><span class="lbl">f<sub>res</sub> del parche</span><span class="val" id="tF">—</span><span class="sub" id="tFSub"></span></div>
+</section>
+
+<main class="grid">
+  <aside class="card controls" aria-label="Controles">
+    <div class="ctl">
+      <span class="lbl">Estado de fase Δφ</span>
+      <div class="states" role="group" aria-label="Estado de fase">
+        <button class="stbtn" id="st0" data-st="0" aria-pressed="false"><span class="sw" style="background:var(--s1)"></span><b>E1 · 0°</b><small>Suma</small></button>
+        <button class="stbtn" id="st1" data-st="1" aria-pressed="false"><span class="sw" style="background:var(--s2)"></span><b>E2 · +90°</b><small>Dirigido izquierda</small></button>
+        <button class="stbtn" id="st2" data-st="2" aria-pressed="false"><span class="sw" style="background:var(--s3)"></span><b>E3 · −90°</b><small>Dirigido derecha</small></button>
+        <button class="stbtn" id="st3" data-st="3" aria-pressed="true"><span class="sw" style="background:var(--s4)"></span><b>E4 · 180°</b><small>Diferencia / monopulso</small></button>
+      </div>
+      <p class="desc" id="stDesc"></p>
+      <label class="check"><input type="checkbox" id="ovl"><span>Superponer los 4 estados<small>Réplica de la Fig. 2a; la telemetría sigue al estado seleccionado.</small></span></label>
+    </div>
+
+    <div class="ctl">
+      <span class="lbl">Polarización del puerto</span>
+      <div class="seg" role="group" aria-label="Polarización">
+        <button id="polV" aria-pressed="true">V · vertical</button>
+        <button id="polH" aria-pressed="false">H · horizontal</button>
+      </div>
+      <span class="polnote" id="polNote"></span>
+      <label class="check"><input type="checkbox" id="ortho"><span>TX-B en polarización ortogonal<small>Suma el aislamiento V/H objetivo (≥ 18 dB) al ΔSIR.</small></span></label>
+    </div>
+
+    <div class="ctl">
+      <span class="lbl">Imperfecciones y tolerancias</span>
+      <div class="slider">
+        <div class="row"><label for="perr">Error de fase δφ</label><output id="perrO">0.0°</output></div>
+        <input type="range" id="perr" min="0" max="20" step="0.5" value="0">
+        <span class="hint" id="perrH">≈ 0.00 mm de línea (1 mm ≈ 5.4°)</span>
+      </div>
+      <div class="slider">
+        <div class="row"><label for="da">Desequilibrio de amplitud ΔA</label><output id="daO">0.0 dB</output></div>
+        <input type="range" id="da" min="0" max="3" step="0.1" value="0">
+        <span class="hint" id="daH">α = 1.000</span>
+      </div>
+      <div class="slider">
+        <div class="row"><label for="er">Permitividad del FR-4 ε<sub>r</sub></label><output id="erO">4.40</output></div>
+        <input type="range" id="er" min="4.0" max="4.8" step="0.01" value="4.4">
+        <span class="hint" id="erH"></span>
+      </div>
+      <label class="check"><input type="checkbox" id="couple"><span>Aplicar ε<sub>r</sub> también a las líneas de retardo<small>Las líneas de 90° y 180° se diseñaron con ε<sub>r</sub> = 4.4; otro valor cambia su fase eléctrica.</small></span></label>
+      <button class="btn" id="reset">Restablecer valores nominales</button>
+    </div>
+
+    <div class="ctl">
+      <span class="lbl">Visualización</span>
+      <div class="seg" role="group" aria-label="Magnitud">
+        <button id="mAf" aria-pressed="false">Solo AF</button>
+        <button id="mTot" aria-pressed="true">AF × E<sub>parche</sub></button>
+      </div>
+      <div class="seg" role="group" aria-label="Escala del gráfico polar">
+        <button id="scLin" aria-pressed="false">Lineal 0–1</button>
+        <button id="scDb" aria-pressed="true">dB (−40 a 0)</button>
+      </div>
+      <label class="check"><input type="checkbox" id="showEl" checked><span>Mostrar patrón del elemento parche</span></label>
+    </div>
+  </aside>
+
+  <section class="plots">
+    <div class="card">
+      <h2><span>Patrón polar del arreglo</span> <small id="polarSub"></small></h2>
+      <canvas id="polar" role="img" aria-label="Gráfico polar del patrón de radiación"></canvas>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card">
+      <h2>Corte rectangular en dB <small>Pase el cursor para leer valores</small></h2>
+      <canvas id="cart" role="img" aria-label="Corte cartesiano del patrón en dB"></canvas>
+      <div class="legend" id="legend2"></div>
+    </div>
+  </section>
+</main>
+
+<section class="lower">
+  <div class="card">
+    <h2>Nulo en LoS vs error de fase <small>Fig. 2b · estado E4</small></h2>
+    <canvas id="nullc" class="mini" role="img" aria-label="Profundidad del nulo frente al error de fase"></canvas>
+    <div class="legend"><span><i style="border-color:var(--s1)"></i>0 dB</span><span><i style="border-color:var(--s3)"></i>1 dB</span><span><i style="border-color:var(--s4)"></i>2 dB</span><span><i class="d" style="border-color:var(--accent)"></i>ΔA actual</span></div>
+  </div>
+  <div class="card">
+    <h2><span>Resonancia vs ε<sub>r</sub></span> <small>Fig. 2c · dimensiones fijas</small></h2>
+    <canvas id="resc" class="mini" role="img" aria-label="Frecuencia de resonancia frente a la permitividad"></canvas>
+    <div class="legend"><span><i style="border-color:var(--accent)"></i>f_res(εr)</span><span><i class="o" style="border-color:var(--muted)"></i>Canal 6 (2.437 GHz)</span></div>
+  </div>
+  <div class="card eqcard">
+    <h2>Modelo en uso</h2>
+    <div class="eq" id="eq"></div>
+  </div>
+</section>
+
+<footer>
+  <p><b>Supuestos.</b> Arreglo de 2 elementos sin acoplamiento mutuo (Ec. 1 de la propuesta). Patrón del elemento por el modelo de cavidad (Balanis, cap. 14) sobre plano de tierra infinito: en V el arreglo queda en el plano H del parche, E = cos θ · sinc(πW/λ<sub>0</sub> · sin θ); en H queda en el plano E, E = cos(πL<sub>eff</sub>/λ<sub>0</sub> · sin θ). Con plano de tierra finito el campo rasante (±90°) cae más que aquí; los valores definitivos vienen de CST.</p>
+  <p>El patrón total se normaliza al máximo ideal del estado E1 (AF = 1 y E = 1 en 0°), así que el nivel del haz indica cuánta ganancia relativa pierde cada estado. La profundidad del nulo se mide respecto al máximo del patrón mostrado.</p>
+</footer>
+</div>
+
+<script>
+(function(){
+const C0=299792458, LAM0=122.4, Wp=29.05, Lp=29.05, Hs=1.6, DEG=Math.PI/180;
+const N=1801, TH=new Float64Array(N);
+for(let i=0;i<N;i++) TH[i]=(-90+i*0.1)*DEG;
+const idx=d=>Math.round((d+90)*10);
+const STATES=[
+  {id:'E1',dphi:0,  name:'Suma',key:'--s1',bits:0,  nulls:[-90,90],mode:'Sensado (referencia)',desc:'Haz principal en <b>0°</b>, nulos del AF en <b>±90°</b>. Sirve de referencia para el índice de movimiento.'},
+  {id:'E2',dphi:90, name:'Dirigido izquierda',key:'--s2',bits:90, nulls:[30],mode:'Comunicación',desc:'Haz en <b>−30°</b> hacia TX-A (objetivo) y nulo en <b>+30°</b> sobre TX-B (interferente).'},
+  {id:'E3',dphi:-90,name:'Dirigido derecha',key:'--s3',bits:270,nulls:[-30],mode:'Comunicación',desc:'Haz en <b>+30°</b> y nulo en <b>−30°</b>. Caso espejo de E2.'},
+  {id:'E4',dphi:180,name:'Diferencia / monopulso',key:'--s4',bits:180,nulls:[0],mode:'Sensado',desc:'Nulo profundo en <b>0°</b> (LoS al iluminador). Los máximos del AF caen en ±90°, donde el parche radia poco.'}
+];
+const NOM={st:3,ovl:false,pol:'V',ortho:false,perr:0,da:0,er:4.4,couple:false,mode:'tot',scale:'db',showEl:true};
+const S=Object.assign({},NOM,{hover:null});
+
+const $=id=>document.getElementById(id);
+const dB=x=>20*Math.log10(Math.max(x,1e-9));
+const m=(x,d=1)=>(x<0?'−':'')+Math.abs(x).toFixed(d);
+const sg=(x,d=1)=>(x>0.0001?'+':x<-0.0001?'−':'')+Math.abs(x).toFixed(d);
+
+function patchParams(er){
+  const ee=(er+1)/2+(er-1)/2*Math.pow(1+12*Hs/Wp,-0.5);
+  const dL=0.412*Hs*(ee+0.3)*(Wp/Hs+0.264)/((ee-0.258)*(Wp/Hs+0.8));
+  const Leff=Lp+2*dL;
+  const fres=C0/(2*Leff*1e-3*Math.sqrt(ee))/1e9;
+  return {ee,dL,Leff,fres};
+}
+const lineEeff=er=>(er+1)/2+(er-1)/2*Math.pow(1+12*Hs/3.08,-0.5);
+
+function elem(th,pol,Leff){
+  const s=Math.sin(th);
+  if(pol==='V'){const X=Math.PI*Wp/LAM0*s; const sc=Math.abs(X)<1e-9?1:Math.sin(X)/X; return Math.abs(Math.cos(th)*sc);}
+  return Math.abs(Math.cos(Math.PI*Leff/LAM0*s));
+}
+function lineErr(st){
+  if(!S.couple) return 0;
+  const r=Math.sqrt(lineEeff(S.er)/lineEeff(4.4));
+  return st.bits*(r-1);
+}
+function pattern(st){
+  const p=patchParams(S.er), alpha=Math.pow(10,-S.da/20);
+  const le=lineErr(st), err=S.perr+le, ph=(st.dphi+err)*DEG;
+  const af=new Float64Array(N), el=new Float64Array(N), tot=new Float64Array(N);
+  for(let i=0;i<N;i++){
+    const psi=Math.PI*Math.sin(TH[i])+ph;
+    af[i]=Math.hypot(1+alpha*Math.cos(psi),alpha*Math.sin(psi))/(1+alpha);
+    el[i]=elem(TH[i],S.pol,p.Leff);
+    tot[i]=af[i]*el[i];
+  }
+  return {af,el,tot,err,le,alpha,p};
+}
+const shown=pt=>S.mode==='af'?pt.af:pt.tot;
+
+function metrics(pt,st){
+  const v=shown(pt); let im=0;
+  for(let i=1;i<N;i++) if(v[i]>v[im]) im=i;
+  const vmax=v[im], mir=N-1-im;
+  const sym=Math.abs(dB(v[mir])-dB(vmax))<0.05 && Math.abs(im-(N-1)/2)>5;
+  const thr=vmax/Math.SQRT2; let l=im,r=im;
+  while(l>0&&v[l-1]>=thr) l--; while(r<N-1&&v[r+1]>=thr) r++;
+  let best=null;
+  for(const tn of st.nulls){
+    const i0=idx(tn); let k0=i0;
+    for(let k=Math.max(0,i0-150);k<=Math.min(N-1,i0+150);k++) if(v[k]<v[k0]) k0=k;
+    const at=dB(v[i0])-dB(vmax), real=dB(v[k0])-dB(vmax);
+    if(!best||at<best.at) best={tn,at,real,thReal:-90+k0*0.1};
+  }
+  const sir=dB(v[idx(-30)])-dB(v[idx(30)])+(S.ortho?18:0);
+  return {im,vmax,sym,l,r,hp:(r-l)*0.1,edge:l===0||r===N-1,nul:best,sir};
+}
+
+function col(){const cs=getComputedStyle(document.documentElement);const g=k=>cs.getPropertyValue(k).trim();
+  return {bg:g('--panel'),ink:g('--ink'),muted:g('--muted'),line:g('--line'),grid:g('--grid'),accent:g('--accent'),txa:g('--txa'),txb:g('--txb'),
+  s:[g('--s1'),g('--s2'),g('--s3'),g('--s4')],mono:g('--f-mono')};}
+function setup(cv){
+  const dpr=window.devicePixelRatio||1, b=cv.getBoundingClientRect();
+  const w=Math.max(1,Math.round(b.width*dpr)), h=Math.max(1,Math.round(b.height*dpr));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,b.width,b.height);
+  return {ctx,W:b.width,H:b.height};
+}
+
+let cache=null;
+function computeAll(){
+  const pats=STATES.map(pattern);
+  const st=STATES[S.st];
+  cache={pats,pt:pats[S.st],st,mt:metrics(pats[S.st],st)};
+}
+
+/* ---------- Polar ---------- */
+function drawPolar(){
+  const {ctx,W,H}=setup($('polar')); const c=col(); const {pats,pt,st,mt}=cache;
+  const cx=W/2, cy=H-24, R=Math.max(40,Math.min(W/2-58,H-24-42));
+  const rr=v=>S.scale==='lin'?Math.min(1,v):Math.max(0,(dB(v)+40)/40);
+  const P=(th,r)=>[cx+R*r*Math.sin(th),cy-R*r*Math.cos(th)];
+  ctx.font=`11px ${c.mono}`; ctx.lineWidth=1;
+
+  // sombreado del haz (HPBW)
+  const wedge=(i0,i1,color,alpha)=>{ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(cx,cy);
+    for(let i=i0;i<=i1;i+=2){const [x,y]=P(TH[i],1);ctx.lineTo(x,y);} const [x,y]=P(TH[i1],1);ctx.lineTo(x,y);ctx.closePath();ctx.fill();ctx.restore();};
+  const sc=c.s[S.st];
+  wedge(mt.l,mt.r,sc,0.11);
+  if(mt.sym) wedge(N-1-mt.r,N-1-mt.l,sc,0.11);
+  // sombreado del nulo
+  for(const tn of st.nulls){const i0=idx(tn);wedge(Math.max(0,i0-25),Math.min(N-1,i0+25),c.muted,0.22);}
+
+  // rejilla
+  ctx.strokeStyle=c.grid;
+  for(const l of [0.25,0.5,0.75,1]){ctx.beginPath();ctx.arc(cx,cy,R*l,Math.PI,2*Math.PI);ctx.strokeStyle=l===1?c.line:c.grid;ctx.stroke();}
+  ctx.strokeStyle=c.grid;
+  for(let a=-90;a<=90;a+=15){const [x,y]=P(a*DEG,1);ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(x,y);ctx.stroke();}
+  ctx.strokeStyle=c.line;ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.stroke();
+  // etiquetas de anillos
+  ctx.fillStyle=c.muted;ctx.textAlign='center';ctx.textBaseline='top';
+  const ringLbl=S.scale==='lin'?['0.25','0.5','0.75','1']:['−30','−20','−10','0 dB'];
+  [0.25,0.5,0.75,1].forEach((l,k)=>ctx.fillText(ringLbl[k],cx+R*l,cy+5));
+  if(S.scale==='db') ctx.fillText('−40',cx,cy+5);
+  // etiquetas angulares
+  ctx.textBaseline='middle';
+  for(let a=-90;a<=90;a+=30){
+    if(a===-30||a===30) continue;
+    const [x,y]=P(a*DEG,1)
+    const ox=Math.sin(a*DEG)*18, oy=-Math.cos(a*DEG)*14;
+    ctx.textAlign=a<0?'right':a>0?'left':'center';
+    ctx.fillStyle=c.muted;
+    ctx.fillText((a<0?'−':a>0?'+':'')+Math.abs(a)+'°'+(a===0&&S.st===3?' · LoS':''),x+ox*(a===0?0:1)+(a<0?4:a>0?-4:0),y+oy+(a===0?-2:0));
+  }
+  // TX
+  const tx=(a,color,txt)=>{const [x,y]=P(a*DEG,1);ctx.save();ctx.strokeStyle=color;ctx.setLineDash([4,4]);ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(x,y);ctx.stroke();ctx.restore();
+    ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,4.5,0,2*Math.PI);ctx.fill();
+    ctx.font=`600 11px ${c.mono}`;ctx.textAlign=a<0?'right':'left';ctx.textBaseline='middle';
+    ctx.fillText(txt,x+(a<0?-9:9),y-9);ctx.font=`11px ${c.mono}`;};
+  tx(-30,c.txa,'TX-A −30°');
+  tx(30,c.txb,'TX-B +30°');
+  // nulo (línea)
+  ctx.save();ctx.strokeStyle=c.ink;ctx.globalAlpha=.45;ctx.setLineDash([2,3]);
+  for(const tn of st.nulls){const [x,y]=P(tn*DEG,1);ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(x,y);ctx.stroke();}
+  ctx.restore();
+
+  // curvas
+  const curve=(arr,color,lw,dash,alpha,fill)=>{ctx.save();ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.globalAlpha=alpha;ctx.lineJoin='round';
+    ctx.beginPath();for(let i=0;i<N;i+=2){const [x,y]=P(TH[i],rr(arr[i]));i?ctx.lineTo(x,y):ctx.moveTo(x,y);} const [x,y]=P(TH[N-1],rr(arr[N-1]));ctx.lineTo(x,y);
+    if(fill){ctx.lineTo(cx,cy);ctx.closePath();ctx.save();ctx.globalAlpha=.07;ctx.fillStyle=color;ctx.fill();ctx.restore();}
+    ctx.stroke();ctx.restore();};
+  if(S.showEl) curve(pt.el,c.muted,1.4,[6,4],0.9);
+  if(S.ovl){
+    pats.forEach((p,k)=>{if(k!==S.st) curve(shown(p),c.s[k],1.6,[],0.85);});
+    curve(shown(pt),sc,2.8,[],1,true);
+  } else {
+    if(S.mode==='tot') curve(pt.af,sc,1.3,[5,4],0.6);
+    curve(shown(pt),sc,2.8,[],1,true);
+  }
+  // marcador de máximo
+  const [mx,my]=P(TH[mt.im],rr(mt.vmax));
+  ctx.fillStyle=sc;ctx.strokeStyle=c.bg;ctx.lineWidth=2;ctx.beginPath();ctx.arc(mx,my,4.5,0,2*Math.PI);ctx.fill();ctx.stroke();
+
+  // leyenda
+  const lg=[];
+  if(S.ovl) STATES.forEach((s,k)=>lg.push(`<span><i style="border-color:var(${s.key});border-top-width:${k===S.st?3:2}px"></i>${s.id} Δφ=${sg(s.dphi,0)}°</span>`));
+  else {
+    lg.push(`<span><i style="border-color:var(${st.key})"></i>${S.mode==='af'?'AF':'Total AF × E'} · ${st.id}</span>`);
+    if(S.mode==='tot') lg.push(`<span><i class="d" style="border-color:var(${st.key})"></i>AF ideal del estado</span>`);
+  }
+  if(S.showEl) lg.push(`<span><i class="d" style="border-color:var(--muted)"></i>Elemento parche (${S.pol})</span>`);
+  lg.push(`<span><i class="o" style="border-color:var(--ink)"></i>Dirección de nulo</span>`);
+  $('legend').innerHTML=lg.join('');
+  $('polarSub').textContent=(S.mode==='af'?'Solo AF':'Patrón total')+' · '+(S.scale==='lin'?'lineal':'dB')+' · pol. '+S.pol;
+}
+
+/* ---------- Cartesiano ---------- */
+function drawCart(){
+  const {ctx,W,H}=setup($('cart')); const c=col(); const {pats,pt,st}=cache;
+  const M={l:44,r:12,t:12,b:28}, pw=W-M.l-M.r, ph=H-M.t-M.b, YMIN=-60;
+  const X=d=>M.l+(d+90)/180*pw, Y=v=>M.t+(-Math.max(YMIN,Math.min(0,v)))/(-YMIN)*ph;
+  ctx.font=`11px ${c.mono}`;ctx.lineWidth=1;
+  for(let y=0;y>=YMIN;y-=10){ctx.strokeStyle=y===0?c.line:c.grid;ctx.beginPath();ctx.moveTo(M.l,Y(y));ctx.lineTo(M.l+pw,Y(y));ctx.stroke();
+    ctx.fillStyle=c.muted;ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText(y===0?'0':'−'+(-y),M.l-6,Y(y));}
+  for(let a=-90;a<=90;a+=15){ctx.strokeStyle=c.grid;ctx.beginPath();ctx.moveTo(X(a),M.t);ctx.lineTo(X(a),M.t+ph);ctx.stroke();
+    if(a%30===0){ctx.fillStyle=c.muted;ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(sg(a,0)+'°',X(a),M.t+ph+6);}}
+  ctx.strokeStyle=c.line;ctx.strokeRect(M.l,M.t,pw,ph);
+  // objetivo −15 dB
+  ctx.save();ctx.strokeStyle=c.accent;ctx.globalAlpha=.5;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(M.l,Y(-15));ctx.lineTo(M.l+pw,Y(-15));ctx.stroke();ctx.restore();
+  ctx.fillStyle=c.accent;ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillText('objetivo nulo −15 dB',M.l+4,Y(-15)-2);
+  // TX
+  [[-30,c.txa,'TX-A'],[30,c.txb,'TX-B']].forEach(([a,cl,t])=>{ctx.save();ctx.strokeStyle=cl;ctx.setLineDash([4,4]);ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(X(a),M.t);ctx.lineTo(X(a),M.t+ph);ctx.stroke();ctx.restore();
+    ctx.fillStyle=cl;ctx.font=`600 11px ${c.mono}`;ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(t,X(a),M.t+ph-16);ctx.font=`11px ${c.mono}`;});
+  ctx.save();ctx.beginPath();ctx.rect(M.l,M.t,pw,ph);ctx.clip();
+  const curve=(arr,color,lw,dash,alpha)=>{ctx.save();ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.globalAlpha=alpha;ctx.lineJoin='round';ctx.beginPath();
+    for(let i=0;i<N;i++){const x=X(-90+i*0.1),y=Y(dB(arr[i]));i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.stroke();ctx.restore();};
+  if(S.showEl) curve(pt.el,c.muted,1.4,[6,4],0.9);
+  if(S.ovl) pats.forEach((p,k)=>{if(k!==S.st) curve(shown(p),c.s[k],1.5,[],0.8);});
+  else if(S.mode==='tot') curve(pt.af,c.s[S.st],1.3,[5,4],0.65);
+  curve(shown(pt),c.s[S.st],2.6,[],1);
+  ctx.restore();
+  // hover
+  if(S.hover!==null){
+    const a=Math.max(-90,Math.min(90,S.hover)), i=idx(a), x=X(a);
+    ctx.save();ctx.strokeStyle=c.ink;ctx.globalAlpha=.5;ctx.beginPath();ctx.moveTo(x,M.t);ctx.lineTo(x,M.t+ph);ctx.stroke();ctx.restore();
+    const vs=shown(pt)[i];ctx.fillStyle=c.s[S.st];ctx.beginPath();ctx.arc(x,Y(dB(vs)),4,0,2*Math.PI);ctx.fill();
+    const lines=[`θ = ${sg(a,1)}°`,`AF   ${m(dB(pt.af[i]),1)} dB`,`E    ${m(dB(pt.el[i]),1)} dB`,`Total ${m(dB(pt.tot[i]),1)} dB`];
+    const bw=128,bh=lines.length*15+10; let bx=x+10; if(bx+bw>M.l+pw) bx=x-10-bw; const by=M.t+8;
+    ctx.fillStyle=c.bg;ctx.strokeStyle=c.line;ctx.globalAlpha=.95;ctx.fillRect(bx,by,bw,bh);ctx.globalAlpha=1;ctx.strokeRect(bx,by,bw,bh);
+    ctx.fillStyle=c.ink;ctx.textAlign='left';ctx.textBaseline='top';lines.forEach((t,k)=>ctx.fillText(t,bx+8,by+6+k*15));
+  }
+  const lg=[`<span><i style="border-color:var(${st.key})"></i>${S.mode==='af'?'AF':'Total'} · ${st.id}</span>`];
+  if(!S.ovl&&S.mode==='tot') lg.push(`<span><i class="d" style="border-color:var(${st.key})"></i>AF</span>`);
+  if(S.ovl) STATES.forEach((s,k)=>{if(k!==S.st) lg.push(`<span><i style="border-color:var(${s.key})"></i>${s.id}</span>`);});
+  if(S.showEl) lg.push(`<span><i class="d" style="border-color:var(--muted)"></i>Elemento (${S.pol})</span>`);
+  $('legend2').innerHTML=lg.join('');
+}
+
+/* ---------- Figuras menores ---------- */
+function axes(ctx,c,M,W,H,xr,yr,xt,yt,fx,fy,xl){
+  const pw=W-M.l-M.r, ph=H-M.t-M.b;
+  const X=v=>M.l+(v-xr[0])/(xr[1]-xr[0])*pw, Y=v=>M.t+(yr[1]-v)/(yr[1]-yr[0])*ph;
+  ctx.font=`10.5px ${c.mono}`;ctx.lineWidth=1;
+  yt.forEach(v=>{ctx.strokeStyle=c.grid;ctx.beginPath();ctx.moveTo(M.l,Y(v));ctx.lineTo(M.l+pw,Y(v));ctx.stroke();ctx.fillStyle=c.muted;ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText(fy(v),M.l-5,Y(v));});
+  xt.forEach(v=>{ctx.strokeStyle=c.grid;ctx.beginPath();ctx.moveTo(X(v),M.t);ctx.lineTo(X(v),M.t+ph);ctx.stroke();ctx.fillStyle=c.muted;ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(fx(v),X(v),M.t+ph+5);});
+  ctx.strokeStyle=c.line;ctx.strokeRect(M.l,M.t,pw,ph);
+  ctx.fillStyle=c.muted;ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(xl,M.l+pw/2,H-1);
+  return {X,Y,pw,ph};
+}
+function drawNull(){
+  const {ctx,W,H}=setup($('nullc'));const c=col();const M={l:40,r:10,t:10,b:34};
+  const a=axes(ctx,c,M,W,H,[0,20],[-40,-10],[0,5,10,15,20],[-40,-35,-30,-25,-20,-15,-10],v=>v,v=>'−'+(-v),'Error de fase (°)  ·  eje y: nulo (dB)');
+  const depth=(d,dA)=>{const al=Math.pow(10,-dA/20);return dB(Math.hypot(1-al*Math.cos(d*DEG),al*Math.sin(d*DEG))/(1+al));};
+  ctx.save();ctx.beginPath();ctx.rect(M.l,M.t,a.pw,a.ph);ctx.clip();
+  ctx.save();ctx.strokeStyle=c.accent;ctx.globalAlpha=.5;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(M.l,a.Y(-15));ctx.lineTo(M.l+a.pw,a.Y(-15));ctx.stroke();ctx.restore();
+  const line=(dA,color,lw,dash)=>{ctx.save();ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.setLineDash(dash||[]);ctx.beginPath();
+    for(let k=0;k<=400;k++){const d=k*0.05;const x=a.X(d),y=a.Y(Math.max(-60,depth(d,dA)));k?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.stroke();ctx.restore();};
+  line(0,c.s[0],1.8);line(1,c.s[2],1.8);line(2,c.s[3],1.8);
+  line(S.da,c.accent,1.6,[5,4]);
+  const e4=STATES[3]; const dtot=S.perr+lineErr(e4); const yv=depth(dtot,S.da);
+  ctx.restore();
+  const px=a.X(Math.min(20,dtot)), py=a.Y(Math.max(-40,Math.min(-10,yv)));
+  ctx.fillStyle=c.accent;ctx.strokeStyle=c.bg;ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,5,0,2*Math.PI);ctx.fill();ctx.stroke();
+  ctx.fillStyle=c.ink;ctx.font=`600 11px ${c.mono}`;ctx.textAlign=px>a.X(14)?'right':'left';ctx.textBaseline='bottom';
+  ctx.fillText((yv<-40?'< −40':m(yv,1))+' dB',px+(px>a.X(14)?-8:10),py-8);
+}
+function drawRes(){
+  const {ctx,W,H}=setup($('resc'));const c=col();const M={l:44,r:10,t:10,b:34};
+  const a=axes(ctx,c,M,W,H,[4.0,4.8],[2.35,2.55],[4.0,4.2,4.4,4.6,4.8],[2.35,2.40,2.45,2.50,2.55],v=>v.toFixed(1),v=>v.toFixed(2),'εr del FR-4  ·  eje y: fres (GHz)');
+  ctx.save();ctx.globalAlpha=.13;ctx.fillStyle=c.txa;ctx.fillRect(M.l,a.Y(2.48),a.pw,a.Y(2.40)-a.Y(2.48));ctx.restore();
+  ctx.fillStyle=c.txa;ctx.font=`600 10.5px ${c.mono}`;ctx.textAlign='right';ctx.textBaseline='top';ctx.fillText('Banda Wi-Fi 2.40–2.48',M.l+a.pw-5,a.Y(2.48)+3);
+  ctx.save();ctx.strokeStyle=c.muted;ctx.setLineDash([1.5,3]);ctx.beginPath();ctx.moveTo(M.l,a.Y(2.437));ctx.lineTo(M.l+a.pw,a.Y(2.437));ctx.stroke();ctx.restore();
+  ctx.save();ctx.strokeStyle=c.accent;ctx.lineWidth=2;ctx.beginPath();
+  for(let k=0;k<=80;k++){const e=4+k*0.01;const x=a.X(e),y=a.Y(patchParams(e).fres);k?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.stroke();ctx.restore();
+  const f=patchParams(S.er).fres, px=a.X(S.er), py=a.Y(Math.max(2.35,Math.min(2.55,f)));
+  ctx.fillStyle=c.accent;ctx.strokeStyle=c.bg;ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,5,0,2*Math.PI);ctx.fill();ctx.stroke();
+  ctx.fillStyle=c.ink;ctx.font=`600 11px ${c.mono}`;ctx.textAlign=S.er>4.55?'right':'left';ctx.textBaseline='bottom';
+  ctx.fillText(f.toFixed(3)+' GHz',px+(S.er>4.55?-8:8),py-4);
+}
+
+/* ---------- Telemetría y texto ---------- */
+function chip(cls,t){return `<span class="chip ${cls}">${t}</span>`;}
+function updateText(){
+  const {pt,st,mt}=cache;
+  $('tState').textContent=`${st.id} · ${sg(st.dphi,0)}°`;
+  $('tStateSub').textContent=`${st.mode} · pol. ${S.pol}`;
+  const bth=-90+mt.im*0.1, lvl=dB(mt.vmax);
+  $('tBeam').textContent=(mt.sym?'±'+Math.abs(bth).toFixed(1):sg(bth,1))+'°';
+  $('tBeamSub').textContent=`nivel ${m(lvl,1)} dB rel. E1 ideal`;
+  const n=mt.nul, fmt=v=>v<-80?'< −80':m(v,1);
+  $('tNull').textContent=fmt(n.at)+' dB';
+  const where=`en ${sg(n.tn,0)}°`+(Math.abs(n.thReal-n.tn)>0.15?` · mín. real ${fmt(n.real)} dB en ${sg(n.thReal,1)}°`:'');
+  $('tNullSub').innerHTML=(n.at<=-15?chip('good','≤ −15 dB'):chip('bad','> −15 dB'))+' '+where;
+  const sir=Math.max(-80,Math.min(80,mt.sir));
+  $('tSir').textContent=(Math.abs(mt.sir)>=80?(mt.sir>0?'> ':'< ')+'':'')+sg(sir,1)+' dB';
+  $('tSirSub').innerHTML=(mt.sir>=10?chip('good','E3 ≥ 10 dB'):chip(mt.sir>=0?'warn':'bad','E3 < 10 dB'))+(S.ortho?' incl. 18 dB pol.':'');
+  $('tHp').textContent=(mt.edge?'≥ ':'')+mt.hp.toFixed(1)+'°';
+  const l=-90+mt.l*0.1, r=-90+mt.r*0.1;
+  $('tHpSub').textContent=`de ${sg(l,1)}° a ${sg(r,1)}°`+(mt.sym?' (cada lóbulo)':'')+(mt.edge?' · toca ±90°':'');
+  const f=pt.p.fres, df=(f-2.45)*1000;
+  $('tF').textContent=f.toFixed(3)+' GHz';
+  const inb=f>=2.40&&f<=2.48;
+  $('tFSub').innerHTML=(Math.abs(f-2.44)<=0.012?chip('good','centrada'):inb?chip('warn','en banda, desplazada'):chip('bad','fuera de banda'))+` ${sg(df,0)} MHz vs f₀`;
+
+  $('stDesc').innerHTML=st.desc+` Modo <b>${st.mode}</b>.`;
+  STATES.forEach((s,k)=>$('st'+k).setAttribute('aria-pressed',k===S.st));
+  $('perrO').textContent=S.perr.toFixed(1)+'°';
+  $('perrH').textContent=`≈ ${(S.perr/5.4).toFixed(2)} mm de línea (1 mm ≈ 5.4°)`;
+  $('daO').textContent=S.da.toFixed(1)+' dB';
+  $('daH').textContent=`α = 10^(−ΔA/20) = ${pt.alpha.toFixed(3)}`;
+  $('erO').textContent=S.er.toFixed(2);
+  $('erH').textContent=`ε_eff = ${pt.p.ee.toFixed(2)} · ΔL = ${pt.p.dL.toFixed(2)} mm · f_res = ${f.toFixed(3)} GHz`;
+  $('polNote').textContent=S.pol==='V'
+    ? 'V: el arreglo queda en el plano H del parche. Aislamiento V/H objetivo ≥ 18 dB.'
+    : 'H: el arreglo queda en el plano E del parche. Aislamiento V/H objetivo ≥ 18 dB.';
+  ['polV','polH'].forEach(id=>$(id).setAttribute('aria-pressed',(id==='polV')===(S.pol==='V')));
+  $('mAf').setAttribute('aria-pressed',S.mode==='af');$('mTot').setAttribute('aria-pressed',S.mode==='tot');
+  $('scLin').setAttribute('aria-pressed',S.scale==='lin');$('scDb').setAttribute('aria-pressed',S.scale==='db');
+
+  const elF=S.pol==='V'?'cos θ · sinc(πW/λ₀ · sin θ)':'cos(πL<sub>eff</sub>/λ₀ · sin θ)';
+  $('eq').innerHTML=
+   `<span class="big">AF(θ) = |1 + α·e<sup>j(π sin θ + Δφ + δφ)</sup>| / (1 + α)</span>
+    <dl>
+     <dt>Δφ</dt><dd>${sg(st.dphi,0)}° (${st.id})</dd>
+     <dt>δφ</dt><dd>${sg(pt.err,2)}°${S.couple?` (${sg(S.perr,1)}° manual ${sg(pt.le,2)}° por líneas)`:''}</dd>
+     <dt>α</dt><dd>${pt.alpha.toFixed(3)} (ΔA = ${S.da.toFixed(1)} dB, elemento 2)</dd>
+     <dt>E<sub>parche</sub></dt><dd>${elF}</dd>
+     <dt>L<sub>eff</sub></dt><dd>${pt.p.Leff.toFixed(2)} mm</dd>
+     <dt>E<sub>total</sub></dt><dd>E<sub>parche</sub>(θ) · AF(θ)</dd>
+     <dt>Nulo 1er orden</dt><dd>20 log(ε/2) ≈ ${(()=>{const e=Math.hypot(pt.err*DEG,1-pt.alpha);return e<1e-6?'−∞':m(20*Math.log10(e/2),1);})()} dB</dd>
+    </dl>`;
+}
+
+function render(){computeAll();updateText();drawPolar();drawCart();drawNull();drawRes();}
+
+/* ---------- Eventos ---------- */
+STATES.forEach((s,k)=>$('st'+k).addEventListener('click',()=>{S.st=k;render();}));
+$('ovl').addEventListener('change',e=>{S.ovl=e.target.checked;render();});
+$('polV').addEventListener('click',()=>{S.pol='V';render();});
+$('polH').addEventListener('click',()=>{S.pol='H';render();});
+$('ortho').addEventListener('change',e=>{S.ortho=e.target.checked;render();});
+$('perr').addEventListener('input',e=>{S.perr=+e.target.value;render();});
+$('da').addEventListener('input',e=>{S.da=+e.target.value;render();});
+$('er').addEventListener('input',e=>{S.er=+e.target.value;render();});
+$('couple').addEventListener('change',e=>{S.couple=e.target.checked;render();});
+$('showEl').addEventListener('change',e=>{S.showEl=e.target.checked;render();});
+$('mAf').addEventListener('click',()=>{S.mode='af';render();});
+$('mTot').addEventListener('click',()=>{S.mode='tot';render();});
+$('scLin').addEventListener('click',()=>{S.scale='lin';render();});
+$('scDb').addEventListener('click',()=>{S.scale='db';render();});
+$('reset').addEventListener('click',()=>{S.perr=0;S.da=0;S.er=4.4;S.couple=false;
+  $('perr').value=0;$('da').value=0;$('er').value=4.4;$('couple').checked=false;render();});
+const cart=$('cart');
+const hov=e=>{const b=cart.getBoundingClientRect();const x=(e.touches?e.touches[0].clientX:e.clientX)-b.left;const pw=b.width-56;S.hover=(x-44)/pw*180-90;drawCart();};
+cart.addEventListener('mousemove',hov);cart.addEventListener('touchmove',hov,{passive:true});
+cart.addEventListener('mouseleave',()=>{S.hover=null;drawCart();});
+
+// sincroniza controles con el estado inicial
+$('perr').value=S.perr;$('da').value=S.da;$('er').value=S.er;$('ovl').checked=S.ovl;$('ortho').checked=S.ortho;$('couple').checked=S.couple;$('showEl').checked=S.showEl;
+
+let raf=0;const later=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{if(cache){drawPolar();drawCart();drawNull();drawRes();}});};
+new ResizeObserver(later).observe(document.querySelector('.wrap'));
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',later);}catch(e){}
+new MutationObserver(later).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(later);
+render();
+})();
+</script>
+
+</body></html>
